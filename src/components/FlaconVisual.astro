@@ -1,0 +1,161 @@
+---
+interface Props {
+  name: string;
+  category?: string;
+  categorySlug?: string;
+  sizeLabel?: string;
+  variant?: 'sm' | 'md' | 'lg';
+  sizeBadgeId?: string;
+}
+
+const {
+  name,
+  category = 'Extrait',
+  categorySlug = '',
+  sizeLabel = '30ml',
+  variant = 'md',
+  sizeBadgeId,
+} = Astro.props;
+
+// Subtle liquid tint variation strictly within the brand obsidian + amber-orange spectrum
+const slug = categorySlug.toLowerCase();
+const liquidStyle =
+  slug === 'fresh'
+    ? 'from-[#ff9f43]/30 via-[#f57400]/12 to-transparent'
+    : slug === 'floral'
+      ? 'from-[#ff8f29]/36 via-[#f57400]/15 to-transparent'
+      : slug === 'sweet'
+        ? 'from-[#f57400]/44 via-[#cc5e00]/18 to-transparent'
+        : slug === 'woody'
+          ? 'from-[#cc5e00]/50 via-[#9a4400]/22 to-transparent'
+          : slug === 'oriental'
+            ? 'from-[#b44c00]/58 via-[#f57400]/20 to-transparent'
+            : 'from-[#f57400]/38 via-[#f57400]/14 to-transparent';
+
+const isLarge = variant === 'lg';
+const isSmall = variant === 'sm';
+---
+
+<div
+  class:list={[
+    'relative flex flex-col items-center justify-end select-none',
+    isLarge ? 'w-52 sm:w-60' : isSmall ? 'w-14 sm:w-16' : 'w-32',
+  ]}
+>
+  <!-- Fluted Obsidian Cap -->
+  <div
+    class:list={[
+      'relative rounded-t-[4px] border border-zinc-700/80 shadow-md overflow-hidden',
+      isLarge ? 'w-14 h-9 sm:w-16 sm:h-10' : isSmall ? 'w-4.5 h-2.5' : 'w-9 h-6',
+    ]}
+    style="background: repeating-linear-gradient(90deg, #141418 0px, #141418 3px, #24242b 3px, #24242b 5px);"
+  >
+    <div class="absolute inset-x-0 top-0 h-[1px] bg-white/20"></div>
+  </div>
+
+  <!-- Brushed Amber-Orange Collar -->
+  <div
+    class:list={[
+      'bg-gradient-to-r from-[#8f3f00] via-[#ff8f29] to-[#8f3f00]',
+      isLarge ? 'w-8 h-3 sm:w-9 sm:h-3.5' : isSmall ? 'w-2.5 h-1' : 'w-5 h-2',
+    ]}
+  ></div>
+
+  <!-- Sculpted Bottle Shoulder -->
+  <div
+    class:list={[
+      'rounded-t-[10px] border-x border-t border-white/15 bg-gradient-to-b from-white/[0.10] to-white/[0.03]',
+      isLarge ? 'w-36 h-4 sm:w-44 sm:h-5' : isSmall ? 'w-10 h-1.5' : 'w-24 h-3',
+    ]}
+  ></div>
+
+  <!-- Architectural Heavy-Base Glass Flacon Body -->
+  <div
+    class:list={[
+      'relative w-full border border-white/15 bg-gradient-to-b from-white/[0.07] via-[#0e0e12]/70 to-[#09090b] flex flex-col items-center justify-center overflow-hidden',
+      isLarge
+        ? 'rounded-b-[12px] rounded-t-[4px] h-64 sm:h-72 px-5 pt-4 pb-7'
+        : isSmall
+          ? 'rounded-b-[5px] rounded-t-[2px] h-18 px-1.5 py-1.5'
+          : 'rounded-b-[8px] rounded-t-[3px] h-40 px-3 pt-3 pb-5',
+    ]}
+  >
+    <!-- Crisp vertical glass specular highlight -->
+    <div class="absolute inset-y-2 left-1.5 w-[2px] bg-gradient-to-b from-white/25 via-white/8 to-transparent pointer-events-none"></div>
+    <div class="absolute inset-y-3 right-1.5 w-[1px] bg-gradient-to-b from-white/10 to-transparent pointer-events-none"></div>
+
+    <!-- Amber Parfum Liquid Level -->
+    <div
+      class:list={[
+        'absolute inset-x-1 bottom-2 bg-gradient-to-t pointer-events-none',
+        liquidStyle,
+        isLarge ? 'h-48 sm:h-54 rounded-b-[8px]' : isSmall ? 'h-12 rounded-b-[3px]' : 'h-28 rounded-b-[5px]',
+      ]}
+    >
+      <div class="w-full h-[1px] bg-[#ff8f29]/35"></div>
+    </div>
+
+    <!-- Matte Obsidian Apothecary Paper Label -->
+    <div
+      class:list={[
+        'relative z-10 w-full bg-[#0b0b0e]/95 border border-[#f57400]/40 flex flex-col items-center text-center',
+        isLarge
+          ? 'py-5 px-4 rounded-[3px]'
+          : isSmall
+            ? 'py-2 px-1 rounded-[2px]'
+            : 'py-3 px-2 rounded-[2px]',
+      ]}
+    >
+      {isLarge ? (
+        <img
+          src="/logo_flower.png"
+          alt="Flower Parfum"
+          class="h-10 sm:h-11 w-auto object-contain mb-3"
+        />
+      ) : (
+        <img
+          src="/logo_icon.png"
+          alt=""
+          class:list={[
+            'object-contain',
+            isSmall ? 'w-4 h-4' : 'w-5 h-5 mb-1.5',
+          ]}
+          loading="lazy"
+        />
+      )}
+
+      {!isSmall && (
+        <span
+          class:list={[
+            'font-display text-zinc-100 leading-tight line-clamp-2',
+            isLarge
+              ? 'text-xl sm:text-2xl font-medium'
+              : 'text-[13px] font-medium',
+          ]}
+        >
+          {name}
+        </span>
+      )}
+
+      {!isSmall && (
+        <div
+          class:list={[
+            'w-full flex items-center justify-between text-zinc-400 border-t border-white/10',
+            isLarge ? 'mt-3 pt-2.5 text-[11px]' : 'mt-2 pt-1.5 text-[9px]',
+          ]}
+        >
+          <span class="text-[#ff8f29]">{category}</span>
+          <span id={sizeBadgeId}>{sizeLabel}</span>
+        </div>
+      )}
+    </div>
+
+    <!-- Heavy glass base floor -->
+    <div
+      class:list={[
+        'absolute inset-x-0 bottom-0 border-t border-white/10 bg-white/[0.04]',
+        isLarge ? 'h-4' : isSmall ? 'h-1.5' : 'h-2.5',
+      ]}
+    ></div>
+  </div>
+</div>

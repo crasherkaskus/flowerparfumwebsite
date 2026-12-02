@@ -1,0 +1,109 @@
+---
+import { formatRupiah, urlFor, type Product } from '@/lib/sanity';
+import FlaconVisual from '@/components/FlaconVisual.astro';
+
+interface Props {
+  product: Product;
+  filterable?: boolean;
+}
+
+const { product, filterable = false } = Astro.props;
+
+const allNotes = [
+  ...(product.notes?.topNotes || []),
+  ...(product.notes?.middleNotes || []),
+  ...(product.notes?.baseNotes || []),
+];
+
+const searchText = [
+  product.name,
+  product.category?.name || '',
+  product.gender || '',
+  product.concentration || '',
+  product.shortDescription || '',
+  ...allNotes,
+]
+  .join(' ')
+  .toLowerCase();
+
+const categorySlug = (product.category?.slug || product.category?.name || '').toLowerCase();
+const genderRaw = (product.gender || 'Unisex').toLowerCase();
+const notesSummary = allNotes.slice(0, 3).join(', ');
+---
+
+<a
+  href={`/produk/${product.slug}`}
+  class:list={[
+    'product-item group relative flex flex-col border-b border-[#1f1f24] pb-6 transition-colors hover:border-[#f57400]/60',
+    filterable && 'catalog-card',
+  ]}
+  data-name={product.name.toLowerCase()}
+  data-category={categorySlug}
+  data-gender={genderRaw}
+  data-search={searchText}
+  data-price={String(product.price)}
+  data-featured={product.featured ? '1' : '0'}
+>
+  <!-- Arched Perfumery Alcove (Hidden in Compact List View via CSS) -->
+  <div class="product-alcove relative flacon-alcove-sm aspect-[4/4.3] px-5 pt-7 pb-5 flex flex-col items-center justify-end overflow-hidden mb-4 transition-colors group-hover:border-[#f57400]/45">
+    {product.mainImage ? (
+      <img
+        src={urlFor(product.mainImage).width(680).height(740).auto('format').url()}
+        alt={product.mainImage.alt || product.name}
+        class="absolute inset-0 w-full h-full object-cover"
+        loading="lazy"
+      />
+    ) : (
+      <>
+        <FlaconVisual
+          name={product.name}
+          category={product.category?.name || 'Extrait'}
+          categorySlug={categorySlug}
+          sizeLabel={product.variants?.[0]?.size || '30ml'}
+          variant="md"
+        />
+        <div class="flacon-plinth w-3/4 h-[1px] mt-4 opacity-70 group-hover:opacity-100 transition-opacity"></div>
+      </>
+    )}
+  </div>
+
+  <!-- Compact List Thumbnail Indicator (Shown only in List View via CSS) -->
+  <div class="product-list-dot hidden shrink-0 w-2 h-2 rounded-full bg-[#f57400]"></div>
+
+  <!-- Text Body -->
+  <div class="product-body flex-1 flex flex-col min-w-0">
+    <div class="product-meta flex items-center justify-between gap-2 text-xs text-zinc-500">
+      <span class="text-[#ff8f29] font-medium">
+        {product.category?.name || 'Extrait'}
+      </span>
+      <span>{product.gender || 'Unisex'}</span>
+    </div>
+
+    <div class="product-main mt-1.5 flex-1 flex flex-col">
+      <h3 class="font-display text-xl sm:text-[1.35rem] font-medium text-zinc-100 group-hover:text-[#ff8f29] transition-colors leading-snug">
+        {product.name}
+      </h3>
+
+      {product.shortDescription && (
+        <p class="product-desc mt-1.5 text-sm text-zinc-400 line-clamp-2 leading-relaxed">
+          {product.shortDescription}
+        </p>
+      )}
+
+      {notesSummary && (
+        <p class="product-notes mt-3 text-xs text-zinc-500 truncate">
+          Aroma: <span class="text-zinc-300">{notesSummary}</span>
+        </p>
+      )}
+    </div>
+
+    <div class="product-foot mt-4 pt-3 border-t border-[#1a1a20] flex items-baseline justify-between gap-3">
+      <span class="text-sm sm:text-base font-semibold text-zinc-100 tabular-nums">
+        {formatRupiah(product.price)}
+      </span>
+      <span class="text-xs text-zinc-400 group-hover:text-[#f57400] transition-colors">
+        Lihat aroma
+      </span>
+    </div>
+  </div>
+</a>

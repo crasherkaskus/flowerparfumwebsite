@@ -1,0 +1,1099 @@
+---
+import Layout from '@/layouts/Layout.astro';
+import ProductCard from '@/components/ProductCard.astro';
+import FlaconVisual from '@/components/FlaconVisual.astro';
+import {
+  buildWhatsAppUrl,
+  formatRupiah,
+  getCategories,
+  getProducts,
+  getSiteSettings,
+  urlFor,
+  type Product,
+} from '@/lib/sanity';
+
+const [settings, categories, products] = await Promise.all([
+  getSiteSettings(),
+  getCategories(),
+  getProducts(),
+]);
+
+const featuredProducts = products.filter((p) => p.featured);
+const minPrice = products.length > 0 ? Math.min(...products.map((p) => p.price)) : 50000;
+
+// Hitung jumlah produk per kategori
+const categoryCounts = new Map<string, number>();
+for (const p of products) {
+  const key = (p.category?.slug || p.category?.name || '').toLowerCase();
+  if (key) categoryCounts.set(key, (categoryCounts.get(key) || 0) + 1);
+}
+
+// Pilih satu racikan representatif untuk tiap keluarga aroma di panggung hero
+interface HeroSpecimen {
+  categorySlug: string;
+  categoryName: string;
+  categoryDesc: string;
+  count: number;
+  productSlug: string;
+  name: string;
+  gender: string;
+  priceFormatted: string;
+  shortDescription: string;
+  imageUrl: string | null;
+  topNotes: string;
+  middleNotes: string;
+  baseNotes: string;
+}
+
+const orderedFamilySlugs = ['fresh', 'sweet', 'floral', 'woody', 'oriental'];
+const populatedCategories = categories.filter(
+  (cat) => (categoryCounts.get(cat.slug.toLowerCase()) || 0) > 0
+);
+const sortedCategories = [...populatedCategories].sort((a, b) => {
+  const ia = orderedFamilySlugs.indexOf(a.slug.toLowerCase());
+  const ib = orderedFamilySlugs.indexOf(b.slug.toLowerCase());
+  return (ia === -1 ? 99 : ia) - (ib === -1 ? 99 : ib);
+});
+
+const heroSpecimens: HeroSpecimen[] = sortedCategories
+  .map((cat) => {
+    const slugKey = cat.slug.toLowerCase();
+    const inCat = products.filter(
+      (p) => (p.category?.slug || p.category?.name || '').toLowerCase() === slugKey
+    );
+    const pick: Product | undefined = inCat.find((p) => p.featured) || inCat[0];
+    if (!pick) return null;
+    return {
+      categorySlug: slugKey,
+      categoryName: cat.name,
+      categoryDesc: cat.description || '',
+      count: inCat.length,
+      productSlug: pick.slug,
+      name: pick.name,
+      gender: pick.gender || 'Unisex',
+      priceFormatted: formatRupiah(pick.price),
+      shortDescription: pick.shortDescription || pick.description || '',
+      imageUrl: pick.mainImage
+        ? urlFor(pick.mainImage).width(760).height(860).auto('format').url()
+        : null,
+      topNotes: (pick.notes?.topNotes || []).join(', ') || 'Racikan pembuka pilihan',
+      middleNotes: (pick.notes?.middleNotes || []).join(', ') || 'Inti aroma khas',
+      baseNotes: (pick.notes?.baseNotes || []).join(', ') || 'Jejak akhir hangat',
+    };
+  })
+  .filter((item): item is HeroSpecimen => item !== null);
+
+const initialSpecimen = heroSpecimens[0] || null;
+
+// Hindari pengulangan botol pertama antara hero dan Pilihan utama
+const featuredNonHero = featuredProducts.filter((p) => p.slug !== initialSpecimen?.productSlug);
+const leadFeatured = featuredNonHero[0] || featuredProducts[0] || products[0] || null;
+const companionFeatured = (
+  featuredNonHero.length > 1
+    ? featuredNonHero.slice(1, 5)
+    : featuredProducts.filter((p) => p.slug !== leadFeatured?.slug).slice(0, 4)
+);
+
+// Bahan aroma populer untuk pencarian cepat
+const quickIngredients = ['Vanila', 'Jeruk', 'Mint', 'Melati', 'Kopi', 'Gaharu', 'Apel', 'Musk'];
+
+const consultWaUrl = buildWhatsAppUrl(
+  settings.whatsappNumber,
+  `Halo ${settings.siteName}, saya ingin minta rekomendasi parfum yang cocok untuk aktivitas saya.`
+);
+---
+
+<Layout title={settings.siteName} description={settings.tagline}>
+  <!-- Hero: Asymmetric Perfumery Atelier & Live Scent Specimen -->
+  <section class="border-b border-[#1f1f24]">
+    <div class="max-w-7xl mx-auto px-4 sm:px-8 pt-8 pb-12 sm:pt-12 sm:pb-16">
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-12 items-stretch">
+        <!-- Left Column: Brand Statement & Interactive Family Switcher -->
+        <div class="lg:col-span-7 flex flex-col justify-between lg:py-2">
+          <div>
+            <h1 class="font-display text-4xl sm:text-5xl lg:text-[3.75rem] font-medium text-zinc-100 tracking-[-0.02em] leading-[1.07] max-w-[16ch]">
+              {products.length} racikan extrait untuk setiap suasana.
+            </h1>
+
+            <p class="mt-5 text-base sm:text-lg text-zinc-400 leading-relaxed max-w-xl">
+              Dari jeruk dan mint dingin di pagi hari sampai vanila lembut dan kayu gaharu malam. Semua diracik dalam konsentrasi extrait yang bertahan delapan hingga sepuluh jam, mulai {formatRupiah(minPrice)}.
+            </p>
+
+            <div class="mt-7 flex flex-wrap items-center gap-3">
+              <a
+                href="#katalog"
+                class="inline-flex items-center justify-center px-6 py-3 rounded-md bg-[#f57400] hover:bg-[#ff8f29] text-[#09090b] font-semibold text-sm transition-colors"
+              >
+                Jelajahi katalog
+              </a>
+              <a
+                href={consultWaUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                class="inline-flex items-center justify-center px-6 py-3 rounded-md border border-[#2a2a32] hover:border-[#f57400] text-zinc-200 hover:text-white font-medium text-sm transition-colors"
+              >
+                Minta rekomendasi di WhatsApp
+              </a>
+            </div>
+          </div>
+
+          <!-- Interactive 5-Family Scent Organ Strip -->
+          {heroSpecimens.length > 0 && (
+            <div class="mt-10 pt-7 border-t border-[#1f1f24]">
+              <div class="flex items-baseline justify-between gap-4 mb-3.5">
+                <p class="text-sm font-medium text-zinc-300">
+                  Pilih karakter aroma untuk melihat contoh racikan
+                </p>
+                <span class="text-xs text-zinc-500 hidden sm:inline">
+                  {heroSpecimens.length} keluarga aroma
+                </span>
+              </div>
+
+              <div
+                id="hero-family-tabs"
+                class="grid grid-cols-2 sm:grid-cols-5 gap-2"
+                role="tablist"
+                aria-label="Keluarga aroma"
+              >
+                {heroSpecimens.map((spec, idx) => (
+                  <button
+                    type="button"
+                    role="tab"
+                    aria-selected={idx === 0 ? 'true' : 'false'}
+                    data-specimen-idx={String(idx)}
+                    class:list={[
+                      'hero-family-btn text-left px-3.5 py-3 rounded-md border transition-colors cursor-pointer',
+                      idx === 0
+                        ? 'is-active bg-[#18181d] border-[#f57400] text-zinc-100'
+                        : 'bg-[#111114] border-[#222228] text-zinc-400 hover:border-zinc-600 hover:text-zinc-200',
+                    ]}
+                  >
+                    <span class="block text-sm font-medium leading-tight">{spec.categoryName}</span>
+                    <span class="block mt-1 text-xs text-zinc-500">{spec.count} parfum</span>
+                  </button>
+                ))}
+              </div>
+
+              <p class="mt-5 text-xs text-zinc-500">
+                Seluruh racikan tersedia dalam botol 30ml, 50ml, dan 100ml dengan pemesanan langsung lewat WhatsApp.
+              </p>
+            </div>
+          )}
+        </div>
+
+        <!-- Right Column: Signature Centerpiece — Arched Specimen Stage -->
+        {initialSpecimen && (
+          <div class="lg:col-span-5 hero-specimen-reveal">
+            <div class="bg-[#111114] border border-[#222228] rounded-lg p-5 sm:p-6">
+              <!-- Arched Alcove Frame -->
+              <div class="flacon-alcove relative aspect-[4/3.55] px-6 pt-7 pb-5 flex flex-col items-center justify-end overflow-hidden">
+                <img
+                  id="hero-specimen-photo"
+                  src={initialSpecimen.imageUrl || ''}
+                  alt={initialSpecimen.name}
+                  class:list={[
+                    'absolute inset-0 w-full h-full object-cover',
+                    !initialSpecimen.imageUrl && 'hidden',
+                  ]}
+                />
+
+                <div
+                  id="hero-specimen-flacon-wrap"
+                  class:list={[
+                    'flex flex-col items-center w-full',
+                    initialSpecimen.imageUrl && 'hidden',
+                  ]}
+                >
+                  <!-- Dynamic Architectural Flacon -->
+                  <div class="relative flex flex-col items-center justify-end w-44 sm:w-48 select-none">
+                    <div
+                      class="relative w-12 h-8 rounded-t-[4px] border border-zinc-700/80 shadow-md overflow-hidden"
+                      style="background: repeating-linear-gradient(90deg, #141418 0px, #141418 3px, #24242b 3px, #24242b 5px);"
+                    >
+                      <div class="absolute inset-x-0 top-0 h-[1px] bg-white/20"></div>
+                    </div>
+                    <div class="w-7 h-2.5 bg-gradient-to-r from-[#8f3f00] via-[#ff8f29] to-[#8f3f00]"></div>
+                    <div class="w-32 h-3.5 rounded-t-[10px] border-x border-t border-white/15 bg-gradient-to-b from-white/[0.10] to-white/[0.03]"></div>
+                    <div class="relative w-full h-52 sm:h-56 rounded-b-[10px] rounded-t-[4px] border border-white/15 bg-gradient-to-b from-white/[0.07] via-[#0e0e12]/70 to-[#09090b] flex flex-col items-center justify-center px-4 pt-3 pb-6 overflow-hidden">
+                      <div class="absolute inset-y-2 left-1.5 w-[2px] bg-gradient-to-b from-white/25 via-white/8 to-transparent pointer-events-none"></div>
+                      <div
+                        id="hero-specimen-liquid"
+                        class="absolute inset-x-1 bottom-2 h-36 sm:h-40 rounded-b-[7px] bg-gradient-to-t from-[#ff9f43]/30 via-[#f57400]/12 to-transparent pointer-events-none transition-colors duration-300"
+                      >
+                        <div class="w-full h-[1px] bg-[#ff8f29]/35"></div>
+                      </div>
+                      <div class="relative z-10 w-full py-4 px-3 rounded-[3px] bg-[#0b0b0e]/95 border border-[#f57400]/45 flex flex-col items-center text-center">
+                        <img
+                          src="/logo_flower.png"
+                          alt={settings.siteName}
+                          class="h-8 w-auto object-contain mb-2.5"
+                        />
+                        <span
+                          id="hero-flacon-name"
+                          class="font-display text-lg font-medium text-zinc-100 leading-tight line-clamp-2"
+                        >
+                          {initialSpecimen.name}
+                        </span>
+                        <div class="w-full mt-2.5 pt-2 border-t border-white/10 flex items-center justify-between text-[10px] text-zinc-400">
+                          <span id="hero-flacon-cat" class="text-[#ff8f29]">
+                            {initialSpecimen.categoryName}
+                          </span>
+                          <span>Extrait</span>
+                        </div>
+                      </div>
+                      <div class="absolute inset-x-0 bottom-0 h-3 border-t border-white/10 bg-white/[0.04]"></div>
+                    </div>
+                  </div>
+                  <div class="flacon-plinth w-3/4 h-[1px] mt-5"></div>
+                </div>
+              </div>
+
+              <!-- Specimen Details -->
+              <div class="mt-5">
+                <div class="flex items-baseline justify-between gap-3 text-xs">
+                  <span id="hero-spec-meta" class="text-[#ff8f29] font-medium">
+                    {initialSpecimen.categoryName}, {initialSpecimen.gender}
+                  </span>
+                  <span id="hero-spec-price" class="text-zinc-300 font-semibold tabular-nums">
+                    {initialSpecimen.priceFormatted}
+                  </span>
+                </div>
+
+                <h2
+                  id="hero-spec-title"
+                  class="mt-1.5 font-display text-2xl sm:text-3xl font-medium text-zinc-100 leading-snug"
+                >
+                  {initialSpecimen.name}
+                </h2>
+
+                <p
+                  id="hero-spec-desc"
+                  class="mt-2 text-sm text-zinc-400 leading-relaxed line-clamp-2"
+                >
+                  {initialSpecimen.shortDescription}
+                </p>
+
+                <!-- 3-Tier Evaporation Notes Summary -->
+                <dl class="mt-4 pt-4 border-t border-[#1f1f24] grid grid-cols-3 gap-3 text-xs">
+                  <div>
+                    <dt class="text-zinc-500">Awal</dt>
+                    <dd id="hero-note-top" class="mt-0.5 text-zinc-200 line-clamp-2">
+                      {initialSpecimen.topNotes}
+                    </dd>
+                  </div>
+                  <div>
+                    <dt class="text-zinc-500">Inti</dt>
+                    <dd id="hero-note-mid" class="mt-0.5 text-zinc-200 line-clamp-2">
+                      {initialSpecimen.middleNotes}
+                    </dd>
+                  </div>
+                  <div>
+                    <dt class="text-zinc-500">Akhir</dt>
+                    <dd id="hero-note-base" class="mt-0.5 text-zinc-200 line-clamp-2">
+                      {initialSpecimen.baseNotes}
+                    </dd>
+                  </div>
+                </dl>
+
+                <div class="mt-5 pt-4 border-t border-[#1f1f24] flex items-center justify-between gap-3">
+                  <a
+                    id="hero-spec-link"
+                    href={`/produk/${initialSpecimen.productSlug}`}
+                    class="text-sm font-semibold text-[#f57400] hover:text-[#ff8f29] transition-colors"
+                  >
+                    Buka halaman aroma
+                  </a>
+                  <button
+                    id="hero-spec-filter-btn"
+                    type="button"
+                    data-jump-category={initialSpecimen.categorySlug}
+                    class="text-xs text-zinc-400 hover:text-zinc-100 transition-colors cursor-pointer underline underline-offset-4 decoration-zinc-700 hover:decoration-[#f57400]"
+                  >
+                    Lihat semua {initialSpecimen.categoryName}
+                  </button>
+                </div>
+              </div>
+            </div>
+          </div>
+        )}
+      </div>
+    </div>
+  </section>
+
+  <!-- Featured Editorial Spread (Distinct layout rhythm from catalog grid) -->
+  {leadFeatured && (
+    <section id="pilihan-utama" class="border-b border-[#1f1f24]">
+      <div class="max-w-7xl mx-auto px-5 sm:px-8 py-16 sm:py-20">
+        <div class="flex flex-col sm:flex-row sm:items-end justify-between gap-4 mb-10">
+          <div>
+            <h2 class="font-display text-3xl sm:text-4xl font-medium text-zinc-100 tracking-[-0.015em]">
+              Pilihan utama
+            </h2>
+            <p class="mt-2 text-sm sm:text-base text-zinc-400 max-w-lg">
+              Racikan yang paling sering dicari dan dipesan ulang untuk pemakaian harian maupun acara khusus.
+            </p>
+          </div>
+          <a
+            href="#katalog"
+            class="text-sm text-zinc-300 hover:text-[#f57400] transition-colors underline underline-offset-4 decoration-zinc-700 hover:decoration-[#f57400] shrink-0"
+          >
+            Semua {products.length} racikan
+          </a>
+        </div>
+
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-10 items-stretch">
+          <!-- Lead Spotlight -->
+          <a
+            href={`/produk/${leadFeatured.slug}`}
+            class="lg:col-span-5 group flex flex-col justify-between bg-[#111114] border border-[#222228] hover:border-[#f57400]/60 rounded-lg p-6 transition-colors"
+          >
+            <div class="flacon-alcove aspect-[4/3.6] px-6 pt-7 pb-5 flex flex-col items-center justify-end overflow-hidden relative">
+              {leadFeatured.mainImage ? (
+                <img
+                  src={urlFor(leadFeatured.mainImage).width(760).height(700).auto('format').url()}
+                  alt={leadFeatured.mainImage.alt || leadFeatured.name}
+                  class="absolute inset-0 w-full h-full object-cover"
+                  loading="lazy"
+                />
+              ) : (
+                <>
+                  <FlaconVisual
+                    name={leadFeatured.name}
+                    category={leadFeatured.category?.name || 'Extrait'}
+                    categorySlug={leadFeatured.category?.slug || ''}
+                    sizeLabel={leadFeatured.variants?.[0]?.size || '30ml'}
+                    variant="md"
+                  />
+                  <div class="flacon-plinth w-3/4 h-[1px] mt-4"></div>
+                </>
+              )}
+            </div>
+
+            <div class="mt-6">
+              <div class="flex items-center justify-between text-xs text-zinc-500">
+                <span class="text-[#ff8f29] font-medium">
+                  {leadFeatured.category?.name || 'Extrait'}
+                </span>
+                <span>{leadFeatured.gender || 'Unisex'}</span>
+              </div>
+
+              <h3 class="mt-2 font-display text-2xl sm:text-3xl font-medium text-zinc-100 group-hover:text-[#ff8f29] transition-colors">
+                {leadFeatured.name}
+              </h3>
+
+              {leadFeatured.shortDescription && (
+                <p class="mt-2.5 text-sm text-zinc-400 leading-relaxed">
+                  {leadFeatured.shortDescription}
+                </p>
+              )}
+
+              <div class="mt-5 pt-4 border-t border-[#1f1f24] flex items-baseline justify-between">
+                <span class="text-base font-semibold text-zinc-100 tabular-nums">
+                  {formatRupiah(leadFeatured.price)}
+                </span>
+                <span class="text-xs font-medium text-[#f57400]">
+                  Lihat detail aroma
+                </span>
+              </div>
+            </div>
+          </a>
+
+          <!-- Companion Curated List -->
+          <div class="lg:col-span-7 flex flex-col justify-between divide-y divide-[#1f1f24] border-y border-[#1f1f24]">
+            {(companionFeatured.length > 0 ? companionFeatured : products.slice(1, 5)).map((item) => {
+              const notes = [
+                ...(item.notes?.topNotes || []),
+                ...(item.notes?.middleNotes || []),
+                ...(item.notes?.baseNotes || []),
+              ].slice(0, 3);
+              return (
+                <a
+                  href={`/produk/${item.slug}`}
+                  class="group py-5 first:pt-4 last:pb-4 flex items-center gap-5 transition-colors"
+                >
+                  <div class="flacon-alcove-sm w-20 sm:w-24 aspect-[4/4.4] shrink-0 px-2 pt-3 pb-2 flex items-end justify-center overflow-hidden relative group-hover:border-[#f57400]/50 transition-colors">
+                    {item.mainImage ? (
+                      <img
+                        src={urlFor(item.mainImage).width(240).height(260).auto('format').url()}
+                        alt={item.mainImage.alt || item.name}
+                        class="absolute inset-0 w-full h-full object-cover"
+                        loading="lazy"
+                      />
+                    ) : (
+                      <FlaconVisual
+                        name={item.name}
+                        category={item.category?.name}
+                        categorySlug={item.category?.slug}
+                        variant="sm"
+                      />
+                    )}
+                  </div>
+
+                  <div class="flex-1 min-w-0">
+                    <div class="flex flex-wrap items-baseline justify-between gap-2">
+                      <h3 class="font-display text-xl sm:text-2xl font-medium text-zinc-100 group-hover:text-[#ff8f29] transition-colors truncate">
+                        {item.name}
+                      </h3>
+                      <span class="text-sm font-semibold text-zinc-200 tabular-nums shrink-0">
+                        {formatRupiah(item.price)}
+                      </span>
+                    </div>
+
+                    {item.shortDescription && (
+                      <p class="mt-1 text-sm text-zinc-400 line-clamp-2 leading-relaxed">
+                        {item.shortDescription}
+                      </p>
+                    )}
+
+                    <div class="mt-2.5 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-zinc-500">
+                      <span class="text-[#ff8f29] font-medium">
+                        {item.category?.name || 'Extrait'}
+                      </span>
+                      <span>{item.gender || 'Unisex'}</span>
+                      {notes.length > 0 && (
+                        <span class="text-zinc-400 truncate">{notes.join(', ')}</span>
+                      )}
+                    </div>
+                  </div>
+                </a>
+              );
+            })}
+          </div>
+        </div>
+      </div>
+    </section>
+  )}
+
+  <!-- Full Interactive Scent Library -->
+  <section id="katalog" class="max-w-7xl mx-auto px-5 sm:px-8 pt-16 sm:pt-20 pb-8">
+    <div class="flex flex-col md:flex-row md:items-end justify-between gap-4 mb-8">
+      <div>
+        <h2 class="font-display text-3xl sm:text-5xl font-medium text-zinc-100 tracking-[-0.02em]">
+          Katalog aroma
+        </h2>
+        <p id="catalog-count" class="mt-2 text-sm text-zinc-400">
+          Menampilkan <strong class="text-zinc-100 font-semibold">{products.length}</strong> dari {products.length} parfum
+        </p>
+      </div>
+
+      <!-- View Switcher: Bottle Gallery vs Compact Index -->
+      <div
+        class="inline-flex items-center self-start md:self-auto rounded-md border border-[#24242b] bg-[#111114] p-1 text-xs"
+        role="group"
+        aria-label="Mode tampilan katalog"
+      >
+        <button
+          type="button"
+          data-view-mode="grid"
+          aria-pressed="true"
+          class="view-mode-btn is-active px-3.5 py-1.5 rounded bg-[#f57400] text-[#09090b] font-semibold transition-colors cursor-pointer"
+        >
+          Galeri botol
+        </button>
+        <button
+          type="button"
+          data-view-mode="list"
+          aria-pressed="false"
+          class="view-mode-btn px-3.5 py-1.5 rounded text-zinc-400 hover:text-zinc-100 font-medium transition-colors cursor-pointer"
+        >
+          Daftar cepat
+        </button>
+      </div>
+    </div>
+
+    <!-- Filter & Scent Search Panel -->
+    <div class="bg-[#111114] border border-[#222228] rounded-lg p-5 sm:p-6 mb-10 space-y-5">
+      <!-- Search + Sort -->
+      <div class="flex flex-col md:flex-row gap-3">
+        <div class="relative flex-1">
+          <svg
+            class="w-4 h-4 text-zinc-500 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2"
+            aria-hidden="true"
+          >
+            <circle cx="11" cy="11" r="8" />
+            <path d="m21 21-4.3-4.3" />
+          </svg>
+          <input
+            id="catalog-search"
+            type="search"
+            placeholder="Cari nama parfum atau bahan wangi (misal vanila, mint, kopi, melati, gaharu)"
+            autocomplete="off"
+            class="w-full pl-10 pr-10 py-2.5 rounded-md bg-[#09090b] border border-[#26262e] focus:border-[#f57400] focus:outline-none text-sm text-zinc-100 placeholder:text-zinc-500 transition-colors"
+          />
+          <button
+            id="clear-search-btn"
+            type="button"
+            aria-label="Hapus pencarian"
+            class="hidden absolute right-2.5 top-1/2 -translate-y-1/2 w-6 h-6 rounded bg-[#1d1d24] hover:bg-[#2a2a33] text-zinc-300 text-xs items-center justify-center cursor-pointer"
+          >
+            &times;
+          </button>
+        </div>
+
+        <div class="flex items-center gap-2.5 shrink-0">
+          <label for="catalog-sort" class="text-xs text-zinc-400 whitespace-nowrap">
+            Urutkan
+          </label>
+          <select
+            id="catalog-sort"
+            class="px-3.5 py-2.5 rounded-md bg-[#09090b] border border-[#26262e] focus:border-[#f57400] focus:outline-none text-sm text-zinc-200 cursor-pointer"
+          >
+            <option value="featured">Pilihan utama</option>
+            <option value="name-asc">Nama A–Z</option>
+            <option value="name-desc">Nama Z–A</option>
+            <option value="price-asc">Harga terendah</option>
+            <option value="price-desc">Harga tertinggi</option>
+          </select>
+        </div>
+      </div>
+
+      <!-- Quick Ingredient Shortcuts -->
+      <div class="flex flex-wrap items-center gap-2 text-xs">
+        <span class="text-zinc-500 mr-1">Bahan populer:</span>
+        {quickIngredients.map((note) => (
+          <button
+            type="button"
+            data-quick-note={note.toLowerCase()}
+            class="quick-note-btn px-2.5 py-1 rounded border border-[#25252d] bg-[#09090b] text-zinc-300 hover:border-[#f57400] hover:text-zinc-100 transition-colors cursor-pointer"
+          >
+            {note}
+          </button>
+        ))}
+      </div>
+
+      <!-- Category & Gender Filters -->
+      <div class="pt-4 border-t border-[#1e1e24] flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+        <div class="flex flex-wrap items-center gap-2">
+          <span class="text-xs text-zinc-500 mr-1">Karakter:</span>
+          <div id="category-filters" class="flex flex-wrap gap-1.5">
+            <button
+              type="button"
+              data-filter-category="all"
+              class="filter-cat-btn is-active px-3 py-1.5 rounded-md text-xs font-semibold bg-[#f57400] text-[#09090b] border border-[#f57400] transition-colors cursor-pointer"
+            >
+              Semua ({products.length})
+            </button>
+            {sortedCategories.map((cat) => {
+              const slugKey = cat.slug.toLowerCase();
+              const count = categoryCounts.get(slugKey) || 0;
+              return (
+                <button
+                  type="button"
+                  data-filter-category={slugKey}
+                  class="filter-cat-btn px-3 py-1.5 rounded-md text-xs font-medium bg-[#09090b] text-zinc-300 border border-[#25252d] hover:border-[#f57400]/70 hover:text-zinc-100 transition-colors cursor-pointer"
+                >
+                  {cat.name} <span class="opacity-65">({count})</span>
+                </button>
+              );
+            })}
+          </div>
+        </div>
+
+        <div class="flex flex-wrap items-center gap-2">
+          <span class="text-xs text-zinc-500 mr-1">Untuk:</span>
+          <div id="gender-filters" class="flex flex-wrap gap-1.5">
+            {[
+              { label: 'Semua', value: 'all' },
+              { label: 'Wanita', value: 'wanita' },
+              { label: 'Pria', value: 'pria' },
+              { label: 'Unisex', value: 'unisex' },
+            ].map((item, idx) => (
+              <button
+                type="button"
+                data-filter-gender={item.value}
+                class:list={[
+                  'filter-gender-btn px-3 py-1.5 rounded-md text-xs transition-colors cursor-pointer border',
+                  idx === 0
+                    ? 'is-active font-semibold bg-[#f57400] text-[#09090b] border-[#f57400]'
+                    : 'font-medium bg-[#09090b] text-zinc-300 border-[#25252d] hover:border-[#f57400]/70 hover:text-zinc-100',
+                ]}
+              >
+                {item.label}
+              </button>
+            ))}
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Product Grid / Compact Index -->
+    {products.length === 0 ? (
+      <div class="rounded-lg border border-dashed border-[#2a2a33] bg-[#111114] p-12 text-center">
+        <p class="text-zinc-100 font-medium text-base">Belum ada data parfum di Sanity CMS.</p>
+        <p class="text-sm text-zinc-400 mt-2">
+          Buka <a href="/studio" class="underline text-[#f57400]">Sanity Studio</a> untuk menambahkan produk pertama.
+        </p>
+      </div>
+    ) : (
+      <>
+        <div
+          id="catalog-grid"
+          data-view="grid"
+          class="catalog-view-grid"
+        >
+          {products.map((product) => (
+            <ProductCard product={product} filterable={true} />
+          ))}
+        </div>
+
+        <!-- Empty Filter State -->
+        <div
+          id="catalog-empty"
+          class="hidden rounded-lg border border-[#222228] bg-[#111114] p-10 sm:p-12 text-center"
+        >
+          <img src="/logo_icon.png" alt="" class="w-9 h-9 mx-auto opacity-80 mb-4" />
+          <h3 class="font-display text-2xl font-medium text-zinc-100">
+            Tidak ada parfum yang cocok dengan filter ini
+          </h3>
+          <p class="mt-2 text-sm text-zinc-400 max-w-md mx-auto leading-relaxed">
+            Hapus kata kunci pencarian atau pilih karakter aroma lain untuk melihat racikan yang tersedia.
+          </p>
+          <div class="mt-6 flex flex-wrap items-center justify-center gap-3">
+            <button
+              id="reset-filters-btn"
+              type="button"
+              class="px-5 py-2.5 rounded-md bg-[#f57400] hover:bg-[#ff8f29] text-[#09090b] font-semibold text-xs sm:text-sm transition-colors cursor-pointer"
+            >
+              Tampilkan semua parfum
+            </button>
+            <a
+              href={consultWaUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              class="px-5 py-2.5 rounded-md border border-[#2a2a33] hover:border-[#f57400] text-zinc-200 text-xs sm:text-sm font-medium transition-colors"
+            >
+              Tanya rekomendasi di WhatsApp
+            </a>
+          </div>
+        </div>
+      </>
+    )}
+  </section>
+
+  <!-- Bottle Sizes & Ordering Reference Band -->
+  <section id="ukuran" class="max-w-7xl mx-auto px-5 sm:px-8 pt-16 sm:pt-24">
+    <div class="border-t border-[#1f1f24] pt-14 grid grid-cols-1 lg:grid-cols-12 gap-10">
+      <div class="lg:col-span-4">
+        <h2 class="font-display text-3xl font-medium text-zinc-100 leading-tight">
+          Tiga ukuran botol, satu konsentrasi extrait.
+        </h2>
+        <p class="mt-3 text-sm text-zinc-400 leading-relaxed max-w-sm">
+          Setiap parfum dapat dipilih sesuai kebutuhan pemakaian. Pemesanan diproses langsung lewat WhatsApp tanpa perlu membuat akun.
+        </p>
+      </div>
+
+      <div class="lg:col-span-8 grid grid-cols-1 sm:grid-cols-3 divide-y sm:divide-y-0 sm:divide-x divide-[#1f1f24] border-y border-[#1f1f24]">
+        <div class="py-6 sm:py-8 sm:pr-6">
+          <p class="font-display text-3xl text-zinc-100">30ml</p>
+          <p class="mt-1 text-base font-semibold text-[#f57400] tabular-nums">Rp 50.000</p>
+          <p class="mt-3 text-sm text-zinc-400 leading-relaxed">
+            Ringkas di saku atau tas harian. Pas untuk mencoba aroma baru sebelum naik ukuran.
+          </p>
+        </div>
+
+        <div class="py-6 sm:py-8 sm:px-6">
+          <p class="font-display text-3xl text-zinc-100">50ml</p>
+          <p class="mt-1 text-base font-semibold text-[#f57400] tabular-nums">Rp 75.000</p>
+          <p class="mt-3 text-sm text-zinc-400 leading-relaxed">
+            Ukuran paling seimbang untuk pemakaian kerja, kuliah, dan aktivitas rutin seharian.
+          </p>
+        </div>
+
+        <div class="py-6 sm:py-8 sm:pl-6">
+          <p class="font-display text-3xl text-zinc-100">100ml</p>
+          <p class="mt-1 text-base font-semibold text-[#f57400] tabular-nums">Rp 110.000</p>
+          <p class="mt-3 text-sm text-zinc-400 leading-relaxed">
+            Paling hemat per mililiter untuk racikan andalan yang kamu pakai setiap hari.
+          </p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Serialized Hero Specimens for Interactive Switcher -->
+  <script
+    id="hero-specimens-data"
+    type="application/json"
+    set:html={JSON.stringify(heroSpecimens)}
+  />
+
+  <style is:global>
+    /* Default Bottle Gallery Grid */
+    #catalog-grid[data-view="grid"] {
+      display: grid;
+      grid-template-columns: repeat(1, minmax(0, 1fr));
+      column-gap: 1.75rem;
+      row-gap: 2.5rem;
+    }
+
+    @media (min-width: 640px) {
+      #catalog-grid[data-view="grid"] {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+      }
+    }
+
+    @media (min-width: 1024px) {
+      #catalog-grid[data-view="grid"] {
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+      }
+    }
+
+    /* Compact Apothecary Index List View */
+    #catalog-grid[data-view="list"] {
+      display: flex;
+      flex-direction: column;
+      border-top: 1px solid #1f1f24;
+    }
+
+    #catalog-grid[data-view="list"] .product-item {
+      flex-direction: row;
+      align-items: center;
+      gap: 1rem;
+      padding: 1rem 0.5rem;
+    }
+
+    #catalog-grid[data-view="list"] .product-alcove {
+      display: none;
+    }
+
+    #catalog-grid[data-view="list"] .product-list-dot {
+      display: block;
+    }
+
+    #catalog-grid[data-view="list"] .product-body {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) auto;
+      gap: 0.35rem 1.25rem;
+      align-items: center;
+    }
+
+    @media (min-width: 768px) {
+      #catalog-grid[data-view="list"] .product-body {
+        grid-template-columns: 9rem minmax(0, 1.4fr) auto;
+      }
+    }
+
+    #catalog-grid[data-view="list"] .product-meta {
+      flex-direction: column;
+      align-items: flex-start;
+      gap: 0.125rem;
+    }
+
+    #catalog-grid[data-view="list"] .product-main {
+      margin-top: 0;
+    }
+
+    #catalog-grid[data-view="list"] .product-desc {
+      display: none;
+    }
+
+    #catalog-grid[data-view="list"] .product-notes {
+      margin-top: 0.25rem;
+    }
+
+    #catalog-grid[data-view="list"] .product-foot {
+      margin-top: 0;
+      padding-top: 0;
+      border-top: 0;
+      flex-direction: column;
+      align-items: flex-end;
+      gap: 0.15rem;
+    }
+  </style>
+
+  <!-- Client-side Interactive Scent Organ Hero + Catalog Filter/View -->
+  <script>
+    interface HeroSpecimenClient {
+      categorySlug: string;
+      categoryName: string;
+      categoryDesc: string;
+      count: number;
+      productSlug: string;
+      name: string;
+      gender: string;
+      priceFormatted: string;
+      shortDescription: string;
+      imageUrl: string | null;
+      topNotes: string;
+      middleNotes: string;
+      baseNotes: string;
+    }
+
+    // 1) Interactive Hero Family Switcher
+    const specDataEl = document.getElementById('hero-specimens-data');
+    const specimens: HeroSpecimenClient[] = specDataEl?.textContent
+      ? JSON.parse(specDataEl.textContent)
+      : [];
+
+    const heroTabBtns = Array.from(document.querySelectorAll<HTMLButtonElement>('.hero-family-btn'));
+    const heroPhoto = document.getElementById('hero-specimen-photo') as HTMLImageElement | null;
+    const heroFlaconWrap = document.getElementById('hero-specimen-flacon-wrap');
+    const heroLiquid = document.getElementById('hero-specimen-liquid');
+    const heroFlaconName = document.getElementById('hero-flacon-name');
+    const heroFlaconCat = document.getElementById('hero-flacon-cat');
+    const heroMeta = document.getElementById('hero-spec-meta');
+    const heroPrice = document.getElementById('hero-spec-price');
+    const heroTitle = document.getElementById('hero-spec-title');
+    const heroDesc = document.getElementById('hero-spec-desc');
+    const heroNoteTop = document.getElementById('hero-note-top');
+    const heroNoteMid = document.getElementById('hero-note-mid');
+    const heroNoteBase = document.getElementById('hero-note-base');
+    const heroLink = document.getElementById('hero-spec-link') as HTMLAnchorElement | null;
+    const heroFilterBtn = document.getElementById('hero-spec-filter-btn') as HTMLButtonElement | null;
+
+    const LIQUID_MAP: Record<string, string[]> = {
+      fresh: ['from-[#ff9f43]/30', 'via-[#f57400]/12'],
+      floral: ['from-[#ff8f29]/36', 'via-[#f57400]/15'],
+      sweet: ['from-[#f57400]/44', 'via-[#cc5e00]/18'],
+      woody: ['from-[#cc5e00]/50', 'via-[#9a4400]/22'],
+      oriental: ['from-[#b44c00]/58', 'via-[#f57400]/20'],
+    };
+    const ALL_LIQUID_CLASSES = Object.values(LIQUID_MAP).flat();
+
+    function renderHeroSpecimen(idx: number) {
+      const spec = specimens[idx];
+      if (!spec) return;
+
+      heroTabBtns.forEach((btn, i) => {
+        const active = i === idx;
+        btn.setAttribute('aria-selected', active ? 'true' : 'false');
+        btn.classList.toggle('is-active', active);
+        btn.classList.toggle('bg-[#18181d]', active);
+        btn.classList.toggle('border-[#f57400]', active);
+        btn.classList.toggle('text-zinc-100', active);
+        btn.classList.toggle('bg-[#111114]', !active);
+        btn.classList.toggle('border-[#222228]', !active);
+        btn.classList.toggle('text-zinc-400', !active);
+      });
+
+      if (spec.imageUrl && heroPhoto && heroFlaconWrap) {
+        heroPhoto.src = spec.imageUrl;
+        heroPhoto.alt = spec.name;
+        heroPhoto.classList.remove('hidden');
+        heroFlaconWrap.classList.add('hidden');
+      } else if (heroPhoto && heroFlaconWrap) {
+        heroPhoto.classList.add('hidden');
+        heroFlaconWrap.classList.remove('hidden');
+      }
+
+      if (heroLiquid) {
+        heroLiquid.classList.remove(...ALL_LIQUID_CLASSES);
+        heroLiquid.classList.add(...(LIQUID_MAP[spec.categorySlug] || LIQUID_MAP.fresh));
+      }
+
+      if (heroFlaconName) heroFlaconName.textContent = spec.name;
+      if (heroFlaconCat) heroFlaconCat.textContent = spec.categoryName;
+      if (heroMeta) heroMeta.textContent = `${spec.categoryName}, ${spec.gender}`;
+      if (heroPrice) heroPrice.textContent = spec.priceFormatted;
+      if (heroTitle) heroTitle.textContent = spec.name;
+      if (heroDesc) heroDesc.textContent = spec.shortDescription;
+      if (heroNoteTop) heroNoteTop.textContent = spec.topNotes;
+      if (heroNoteMid) heroNoteMid.textContent = spec.middleNotes;
+      if (heroNoteBase) heroNoteBase.textContent = spec.baseNotes;
+      if (heroLink) heroLink.href = `/produk/${spec.productSlug}`;
+      if (heroFilterBtn) {
+        heroFilterBtn.dataset.jumpCategory = spec.categorySlug;
+        heroFilterBtn.textContent = `Lihat semua ${spec.categoryName}`;
+      }
+    }
+
+    heroTabBtns.forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const idx = Number(btn.dataset.specimenIdx || '0');
+        renderHeroSpecimen(idx);
+      });
+    });
+
+    // 2) Real-Time Catalog Filter, Sort, Quick Notes & View Mode
+    const searchInput = document.getElementById('catalog-search') as HTMLInputElement | null;
+    const clearSearchBtn = document.getElementById('clear-search-btn') as HTMLButtonElement | null;
+    const sortSelect = document.getElementById('catalog-sort') as HTMLSelectElement | null;
+    const grid = document.getElementById('catalog-grid');
+    const emptyState = document.getElementById('catalog-empty');
+    const countEl = document.getElementById('catalog-count');
+    const resetBtn = document.getElementById('reset-filters-btn');
+    const catButtons = Array.from(document.querySelectorAll<HTMLButtonElement>('.filter-cat-btn'));
+    const genderButtons = Array.from(document.querySelectorAll<HTMLButtonElement>('.filter-gender-btn'));
+    const quickNoteButtons = Array.from(document.querySelectorAll<HTMLButtonElement>('.quick-note-btn'));
+    const viewButtons = Array.from(document.querySelectorAll<HTMLButtonElement>('.view-mode-btn'));
+
+    let activeCategory = 'all';
+    let activeGender = 'all';
+    let searchQuery = '';
+
+    const cards = grid ? Array.from(grid.querySelectorAll<HTMLElement>('.catalog-card')) : [];
+    const totalCount = cards.length;
+
+    const ACTIVE_CLS = ['is-active', 'font-semibold', 'bg-[#f57400]', 'text-[#09090b]', 'border-[#f57400]'];
+    const INACTIVE_CLS = ['font-medium', 'bg-[#09090b]', 'text-zinc-300', 'border-[#25252d]'];
+
+    function setButtonState(buttons: HTMLButtonElement[], selectedValue: string, attrName: string) {
+      buttons.forEach((btn) => {
+        const isMatch = btn.getAttribute(attrName) === selectedValue;
+        btn.classList.remove(...(isMatch ? INACTIVE_CLS : ACTIVE_CLS));
+        btn.classList.add(...(isMatch ? ACTIVE_CLS : INACTIVE_CLS));
+      });
+    }
+
+    function syncQuickNoteButtons() {
+      const q = searchQuery.trim().toLowerCase();
+      quickNoteButtons.forEach((btn) => {
+        const note = btn.dataset.quickNote || '';
+        const active = q.length > 0 && q === note;
+        btn.classList.toggle('border-[#f57400]', active);
+        btn.classList.toggle('text-[#ff8f29]', active);
+        btn.classList.toggle('bg-[#18181d]', active);
+        btn.classList.toggle('border-[#25252d]', !active);
+        btn.classList.toggle('text-zinc-300', !active);
+        btn.classList.toggle('bg-[#09090b]', !active);
+      });
+    }
+
+    function matchesGender(cardGender: string, selected: string): boolean {
+      if (selected === 'all') return true;
+      if (selected === 'wanita') return cardGender.includes('wanita');
+      if (selected === 'pria') return cardGender.includes('pria');
+      if (selected === 'unisex') return cardGender.includes('unisex');
+      return true;
+    }
+
+    function applyFiltersAndSort() {
+      if (!grid) return;
+
+      const sortMode = sortSelect?.value || 'featured';
+      const sortedCards = [...cards].sort((a, b) => {
+        const nameA = a.dataset.name || '';
+        const nameB = b.dataset.name || '';
+        const priceA = Number(a.dataset.price || '0');
+        const priceB = Number(b.dataset.price || '0');
+        const featA = Number(a.dataset.featured || '0');
+        const featB = Number(b.dataset.featured || '0');
+
+        if (sortMode === 'name-asc') return nameA.localeCompare(nameB);
+        if (sortMode === 'name-desc') return nameB.localeCompare(nameA);
+        if (sortMode === 'price-asc') return priceA - priceB || nameA.localeCompare(nameB);
+        if (sortMode === 'price-desc') return priceB - priceA || nameA.localeCompare(nameB);
+        return featB - featA || nameA.localeCompare(nameB);
+      });
+
+      const q = searchQuery.trim().toLowerCase();
+      let visibleCount = 0;
+
+      const frag = document.createDocumentFragment();
+      for (const card of sortedCards) {
+        const cardCat = (card.dataset.category || '').toLowerCase();
+        const cardGender = (card.dataset.gender || '').toLowerCase();
+        const cardSearch = card.dataset.search || '';
+
+        const okCat = activeCategory === 'all' || cardCat === activeCategory;
+        const okGender = matchesGender(cardGender, activeGender);
+        const okSearch = !q || cardSearch.includes(q);
+
+        if (okCat && okGender && okSearch) {
+          card.classList.remove('hidden');
+          visibleCount++;
+        } else {
+          card.classList.add('hidden');
+        }
+        frag.appendChild(card);
+      }
+      grid.appendChild(frag);
+
+      if (countEl) {
+        countEl.innerHTML = `Menampilkan <strong class="text-zinc-100 font-semibold">${visibleCount}</strong> dari ${totalCount} parfum`;
+      }
+
+      if (emptyState) {
+        emptyState.classList.toggle('hidden', visibleCount > 0);
+      }
+
+      if (clearSearchBtn) {
+        clearSearchBtn.classList.toggle('hidden', q.length === 0);
+        clearSearchBtn.classList.toggle('inline-flex', q.length > 0);
+      }
+
+      syncQuickNoteButtons();
+    }
+
+    heroFilterBtn?.addEventListener('click', () => {
+      const targetCat = heroFilterBtn.dataset.jumpCategory || 'all';
+      activeCategory = targetCat;
+      setButtonState(catButtons, activeCategory, 'data-filter-category');
+      applyFiltersAndSort();
+      document.getElementById('katalog')?.scrollIntoView({ behavior: 'smooth' });
+    });
+
+    catButtons.forEach((btn) => {
+      btn.addEventListener('click', () => {
+        activeCategory = btn.getAttribute('data-filter-category') || 'all';
+        setButtonState(catButtons, activeCategory, 'data-filter-category');
+        applyFiltersAndSort();
+      });
+    });
+
+    genderButtons.forEach((btn) => {
+      btn.addEventListener('click', () => {
+        activeGender = btn.getAttribute('data-filter-gender') || 'all';
+        setButtonState(genderButtons, activeGender, 'data-filter-gender');
+        applyFiltersAndSort();
+      });
+    });
+
+    quickNoteButtons.forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const note = btn.dataset.quickNote || '';
+        const isSame = searchQuery.trim().toLowerCase() === note;
+        searchQuery = isSame ? '' : note;
+        if (searchInput) searchInput.value = searchQuery;
+        applyFiltersAndSort();
+      });
+    });
+
+    searchInput?.addEventListener('input', () => {
+      searchQuery = searchInput.value;
+      applyFiltersAndSort();
+    });
+
+    clearSearchBtn?.addEventListener('click', () => {
+      if (searchInput) {
+        searchInput.value = '';
+        searchQuery = '';
+        searchInput.focus();
+        applyFiltersAndSort();
+      }
+    });
+
+    sortSelect?.addEventListener('change', applyFiltersAndSort);
+
+    resetBtn?.addEventListener('click', () => {
+      activeCategory = 'all';
+      activeGender = 'all';
+      searchQuery = '';
+      if (searchInput) searchInput.value = '';
+      if (sortSelect) sortSelect.value = 'featured';
+      setButtonState(catButtons, 'all', 'data-filter-category');
+      setButtonState(genderButtons, 'all', 'data-filter-gender');
+      applyFiltersAndSort();
+    });
+
+    viewButtons.forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const mode = btn.dataset.viewMode || 'grid';
+        if (grid) grid.setAttribute('data-view', mode);
+        viewButtons.forEach((b) => {
+          const active = b === btn;
+          b.setAttribute('aria-pressed', active ? 'true' : 'false');
+          b.classList.toggle('bg-[#f57400]', active);
+          b.classList.toggle('text-[#09090b]', active);
+          b.classList.toggle('font-semibold', active);
+          b.classList.toggle('text-zinc-400', !active);
+          b.classList.toggle('font-medium', !active);
+        });
+      });
+    });
+  </script>
+</Layout>
