@@ -22,6 +22,9 @@ pnpm-debug.log*
 # sanity local cache
 .sanity/
 
+# cloudflare wrangler local cache
+.wrangler/
+
 # macOS / OS files
 .DS_Store
 Thumbs.db
